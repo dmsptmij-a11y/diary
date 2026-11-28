@@ -3,7 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Diary Harian - Adil Mursidi Goran</title>
+    <title>LOG JOURNEY — Diary Harian Adil Mursidi Goran</title>
+
+    <!-- Logo Tab & Home Screen (vco.PNG) -->
+    <link rel="icon" type="image/png" href="vco.PNG">
+    <link rel="shortcut icon" type="image/png" href="vco.PNG">
+    <link rel="apple-touch-icon" href="vco.PNG">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="LOG JOURNEY">
+    <meta name="application-name" content="LOG JOURNEY">
+    <meta name="theme-color" content="#0f172a">
+
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
@@ -57,12 +67,25 @@
             gap: 14px;
         }
 
-        .page-title i {
-            font-size: 1.7rem;
-            color: #1d4ed8;
-            background: rgba(29, 78, 216, 0.08);
-            padding: 14px;
+        .header-logo-box {
+            width: 54px;
+            height: 54px;
             border-radius: 14px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            flex-shrink: 0;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .header-logo-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
         }
 
         .page-title h1 {
@@ -623,9 +646,11 @@
     <!-- HEADER PAGE -->
     <div class="page-header">
         <div class="page-title">
-            <i class="fa-solid fa-book-open"></i>
+            <div class="header-logo-box">
+                <img src="vco.PNG" alt="Logo LOG JOURNEY" class="header-logo-img">
+            </div>
             <div>
-                <h1>Diary Harian — Adil Mursidi Goran</h1>
+                <h1>LOG JOURNEY — Adil Mursidi Goran</h1>
             </div>
         </div>
         <div class="header-actions">
@@ -794,11 +819,39 @@
         let compressedImageBase64 = "";
         let activeDetailId = null;
 
+        // Inject manifest dinamis untuk nama & ikon home screen LOG JOURNEY (vco.PNG)
+        (function setupHomeScreenManifest() {
+            const manifest = {
+                name: "LOG JOURNEY",
+                short_name: "LOG JOURNEY",
+                start_url: "./",
+                display: "standalone",
+                background_color: "#ffffff",
+                theme_color: "#0f172a",
+                icons: [
+                    {
+                        src: "vco.PNG",
+                        sizes: "192x192",
+                        type: "image/png"
+                    },
+                    {
+                        src: "vco.PNG",
+                        sizes: "512x512",
+                        type: "image/png"
+                    }
+                ]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+            const manifestLink = document.createElement("link");
+            manifestLink.rel = "manifest";
+            manifestLink.href = URL.createObjectURL(blob);
+            document.head.appendChild(manifestLink);
+        })();
+
         window.addEventListener('DOMContentLoaded', () => {
             loadDiaryFromCloud();
         });
 
-        // Normalisasi URL gambar (terutama jika ada link Google Drive lama di Sheet)
         function normalizeImageUrl(rawUrl) {
             if (!rawUrl || typeof rawUrl !== 'string') return "";
             const trimmed = rawUrl.trim();
