@@ -71,15 +71,10 @@
             color: var(--primary-dark);
         }
 
-        .page-title p {
-            font-size: 0.85rem;
-            color: var(--text-muted);
-            margin-top: 2px;
-        }
-
         .header-actions {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 10px;
         }
 
@@ -259,11 +254,37 @@
             border-color: rgba(29, 78, 216, 0.45);
         }
 
+        .diary-img-wrap {
+            width: 100%;
+            height: 200px;
+            background: #f1f5f9;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
         .diary-img {
             width: 100%;
-            height: 190px;
+            height: 100%;
             object-fit: cover;
+            display: block;
+        }
+
+        .img-fallback {
+            width: 100%;
+            height: 100%;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: var(--text-muted);
+            font-size: 0.8rem;
             background: #f1f5f9;
+            padding: 12px;
+            text-align: center;
         }
 
         .diary-body {
@@ -436,10 +457,27 @@
 
         .modal-detail-img {
             width: 100%;
-            max-height: 380px;
+            max-height: 400px;
             object-fit: cover;
             border-radius: var(--radius-md);
             margin: 14px 0 20px 0;
+            background: #f1f5f9;
+        }
+
+        .upload-preview-box {
+            margin-top: 10px;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+            display: none;
+            background: #f8fafc;
+        }
+
+        .upload-preview-box img {
+            width: 100%;
+            max-height: 200px;
+            object-fit: cover;
+            display: block;
         }
 
         .modal-detail-narasi {
@@ -673,8 +711,12 @@
                     <span class="diary-badge" id="modalDetailBadge">KATEGORI</span>
                     <span class="diary-date" id="modalDetailDate"></span>
                 </div>
-                <img id="modalDetailImg" src="" class="modal-detail-img" alt="Foto Diary" style="display:none;">
-                
+
+                <img id="modalDetailImg" src="" class="modal-detail-img" alt="Foto Diary" style="display:none;" onerror="handleModalImgError(this)">
+                <div id="modalImgErrorNote" style="display:none; font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">
+                    <i class="fa-solid fa-circle-info"></i> Foto tidak dapat dimuat dari tautan aslinya.
+                </div>
+
                 <p id="modalDetailDesc" style="color:var(--text-muted); font-size:0.92rem; line-height:1.6; margin-top:12px;"></p>
                 <div class="modal-detail-narasi" id="modalDetailNarasi"></div>
 
@@ -729,11 +771,14 @@
                 </div>
                 <div class="form-group">
                     <label>URL FOTO (OPSIONAL)</label>
-                    <input type="url" id="diaryUrlFoto" class="form-control" placeholder="https://...">
+                    <input type="url" id="diaryUrlFoto" class="form-control" placeholder="https://..." oninput="handleUrlFotoInput(this.value)">
                 </div>
                 <div class="form-group">
                     <label>PILIH FOTO DARI PERANGKAT (OPSIONAL)</label>
                     <input type="file" id="diaryFileFoto" class="form-control" accept="image/*" onchange="compressAndPreviewImage(this)">
+                    <div class="upload-preview-box" id="uploadPreviewBox">
+                        <img id="uploadPreviewImg" src="" alt="Preview Foto">
+                    </div>
                 </div>
                 <button type="submit" id="btnSaveDiary" class="btn-action" style="width: 100%; justify-content: center; margin-top: 12px;">
                     <i class="fa-solid fa-cloud-arrow-up"></i> Simpan ke Cloud Diary
@@ -743,7 +788,6 @@
     </div>
 
     <script>
-        // GANTI URL INI DENGAN WEB APP URL GOOGLE APPS SCRIPT DEPLOYMENT KAMU
         const CLOUD_API_URL = "https://script.google.com/macros/s/AKfycbwMEVEVNAdFveQw9m9SZrbZIbdYFz6qEnZ0zF4UvFU0DW3G5_Z5J07gSZm4o6NSdhp-Mg/exec";
 
         let diaryEntries = [];
@@ -754,26 +798,30 @@
             loadDiaryFromCloud();
         });
 
+        // Normalisasi URL gambar (terutama jika ada link Google Drive lama di Sheet)
+        function normalizeImageUrl(rawUrl) {
+            if (!rawUrl || typeof rawUrl !== 'string') return "";
+            const trimmed = rawUrl.trim();
+            if (!trimmed) return "";
+
+            if (trimmed.startsWith("data:image")) return trimmed;
+
+            const driveMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/) || trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+            if (trimmed.includes("drive.google.com") && driveMatch && driveMatch[1]) {
+                return `https://lh3.googleusercontent.com/d/${driveMatch[1]}=w1200`;
+            }
+
+            return trimmed;
+        }
+
         function setCloudStatus(text, isOnline = false) {
             const badge = document.getElementById('cloudStatusBadge');
             badge.className = isOnline ? 'cloud-status online' : 'cloud-status';
             badge.innerHTML = `<i class="fa-solid ${isOnline ? 'fa-cloud-check' : 'fa-cloud'}"></i> ${text}`;
         }
 
-        // AMBIL DATA DARI GOOGLE APPS SCRIPT CLOUD
         async function loadDiaryFromCloud() {
             const container = document.getElementById('diaryContainer');
-            if (!CLOUD_API_URL || CLOUD_API_URL.includes("PASTE_WEB_APP_URL")) {
-                setCloudStatus("URL Cloud Belum Diatur", false);
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <i class="fa-solid fa-link-slash"></i>
-                        <h3>Endpoint Cloud Belum Dihubungkan</h3>
-                        <p style="margin-top:6px;">Isi variabel <b>CLOUD_API_URL</b> dengan URL Web App Google Apps Script terlebih dahulu.</p>
-                    </div>`;
-                return;
-            }
-
             setCloudStatus("Menyinkronkan...", false);
             container.innerHTML = `
                 <div class="empty-state">
@@ -799,7 +847,6 @@
             }
         }
 
-        // FILTER & SORTING
         function getFilteredEntries() {
             const cat = document.getElementById('filterCategory').value;
             const sort = document.getElementById('filterSort').value;
@@ -826,7 +873,17 @@
             return (item.comments || []).reduce((acc, c) => acc + 1 + (c.replies ? c.replies.length : 0), 0);
         }
 
-        // RENDER DAFTAR DIARY
+        function handleCardImgError(imgEl) {
+            imgEl.style.display = 'none';
+            const fallback = imgEl.nextElementSibling;
+            if (fallback) fallback.style.display = 'flex';
+        }
+
+        function handleModalImgError(imgEl) {
+            imgEl.style.display = 'none';
+            document.getElementById('modalImgErrorNote').style.display = 'block';
+        }
+
         function renderDiaryGrid() {
             const container = document.getElementById('diaryContainer');
             container.innerHTML = '';
@@ -849,12 +906,20 @@
                 card.onclick = () => openDiaryDetailModal(item.id);
 
                 const commentCount = countAllComments(item);
-                const imgHtml = item.image
-                    ? `<img src="${item.image}" class="diary-img" alt="Foto Diary" onerror="this.style.display='none'">`
+                const resolvedImg = normalizeImageUrl(item.image);
+
+                const imgSectionHtml = resolvedImg
+                    ? `<div class="diary-img-wrap">
+                            <img src="${resolvedImg}" class="diary-img" alt="${item.judul}" loading="lazy" onerror="handleCardImgError(this)">
+                            <div class="img-fallback">
+                                <i class="fa-regular fa-image" style="font-size:1.5rem;"></i>
+                                <span>Foto gagal dimuat</span>
+                            </div>
+                       </div>`
                     : '';
 
                 card.innerHTML = `
-                    ${imgHtml}
+                    ${imgSectionHtml}
                     <div class="diary-body">
                         <div class="diary-meta-top">
                             <span class="diary-badge">${item.kategori}</span>
@@ -885,7 +950,6 @@
             });
         }
 
-        // MODAL DETAIL DIARY
         function openDiaryDetailModal(id) {
             activeDetailId = String(id);
             const item = diaryEntries.find(c => String(c.id) === activeDetailId);
@@ -898,10 +962,15 @@
             document.getElementById('modalDetailNarasi').innerText = item.narasi;
 
             const imgEl = document.getElementById('modalDetailImg');
-            if (item.image) {
-                imgEl.src = item.image;
+            const errNote = document.getElementById('modalImgErrorNote');
+            errNote.style.display = 'none';
+
+            const resolvedImg = normalizeImageUrl(item.image);
+            if (resolvedImg) {
+                imgEl.src = resolvedImg;
                 imgEl.style.display = 'block';
             } else {
+                imgEl.src = '';
                 imgEl.style.display = 'none';
             }
 
@@ -960,7 +1029,6 @@
             });
         }
 
-        // INTERAKSI LIKE KE CLOUD
         async function sendLikeToCloud(id, fromModal = false) {
             const item = diaryEntries.find(c => String(c.id) === String(id));
             if (!item) return;
@@ -980,7 +1048,6 @@
             }
         }
 
-        // KIRIM KOMENTAR KE CLOUD
         async function submitModalComment() {
             const authorInput = document.getElementById('modalCommentAuthor');
             const textInput = document.getElementById('modalInputComment');
@@ -1063,7 +1130,25 @@
             }
         }
 
-        // KOMPRESI FOTO OTOMATIS SEBELUM UPLOAD KE CLOUD
+        function showUploadPreview(src) {
+            const box = document.getElementById('uploadPreviewBox');
+            const img = document.getElementById('uploadPreviewImg');
+            const resolved = normalizeImageUrl(src);
+            if (resolved) {
+                img.src = resolved;
+                box.style.display = 'block';
+            } else {
+                img.src = '';
+                box.style.display = 'none';
+            }
+        }
+
+        function handleUrlFotoInput(val) {
+            if (!compressedImageBase64) {
+                showUploadPreview(val);
+            }
+        }
+
         function compressAndPreviewImage(input) {
             if (input.files && input.files[0]) {
                 const reader = new FileReader();
@@ -1071,7 +1156,7 @@
                     const img = new Image();
                     img.onload = function() {
                         const canvas = document.createElement('canvas');
-                        const MAX_WIDTH = 900;
+                        const MAX_WIDTH = 720;
                         let width = img.width;
                         let height = img.height;
 
@@ -1083,7 +1168,8 @@
                         canvas.height = height;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, width, height);
-                        compressedImageBase64 = canvas.toDataURL('image/jpeg', 0.78);
+                        compressedImageBase64 = canvas.toDataURL('image/jpeg', 0.72);
+                        showUploadPreview(compressedImageBase64);
                     };
                     img.src = e.target.result;
                 };
@@ -1091,7 +1177,6 @@
             }
         }
 
-        // SIMPAN CATATAN DIARY BARU KE CLOUD
         async function handleUploadDiary(e) {
             e.preventDefault();
             const btn = document.getElementById('btnSaveDiary');
@@ -1103,6 +1188,9 @@
                 day: '2-digit', month: 'short', year: 'numeric'
             });
 
+            const rawUrl = document.getElementById('diaryUrlFoto').value.trim();
+            const chosenImage = compressedImageBase64 || normalizeImageUrl(rawUrl) || "";
+
             const newEntry = {
                 id: String(Date.now()),
                 tanggal: tanggalStr,
@@ -1110,7 +1198,7 @@
                 kategori: document.getElementById('diaryKategori').value,
                 deskripsi: document.getElementById('diaryDeskripsi').value.trim(),
                 narasi: document.getElementById('diaryNarasi').value.trim(),
-                image: compressedImageBase64 || document.getElementById('diaryUrlFoto').value.trim() || "",
+                image: chosenImage,
                 likes: 0,
                 comments: []
             };
@@ -1132,6 +1220,7 @@
                     updateSummaryMetrics();
                     closeModal('uploadModal');
                     document.getElementById('diaryForm').reset();
+                    document.getElementById('uploadPreviewBox').style.display = 'none';
                     compressedImageBase64 = "";
                 } else {
                     alert("Gagal menyimpan ke cloud: " + (result.message || "Terjadi kesalahan."));
